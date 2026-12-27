@@ -3,9 +3,9 @@ use std::slice;
 use ratatui_core::text::{Line, Span, Text};
 use ratatui_widgets::paragraph::{Paragraph, Wrap};
 use yazi_binding::position::Position;
-use yazi_fs::file::File;
+use yazi_fs::{file::File, files::Files};
 use yazi_macro::impl_data_any;
-use yazi_shared::strand::ToStrand;
+use yazi_shared::{strand::ToStrand, url::Url};
 
 use crate::{THEME, YAZI};
 
@@ -61,6 +61,27 @@ impl ConfirmCfg {
 			None,
 			Some(Self::truncate_files(files, 100)),
 		)
+	}
+
+	pub fn remove_outside(files: &Files, cwd: Url<'_>, permanently: bool) -> Option<Self> {
+		let cwd = cwd.physical();
+		let outside = files.urls().map(Url::physical).filter(|u| u.parent() != Some(cwd));
+		let count = outside.clone().count();
+		if count == 0 {
+			return None;
+		}
+
+		let (prompt, position) = if permanently {
+			(&YAZI.confirm.delete_title, YAZI.confirm.delete_position())
+		} else {
+			(&YAZI.confirm.trash_title, YAZI.confirm.trash_position())
+		};
+		Some(Self::new(
+			format!("Outside current directory ({count}/{})", files.len()),
+			position,
+			Some(Text::raw(Self::replace_number(prompt, files.len()))),
+			Some(Self::truncate_lines(outside, count, 100)),
+		))
 	}
 
 	pub fn overwrite(file: &File) -> Self {
